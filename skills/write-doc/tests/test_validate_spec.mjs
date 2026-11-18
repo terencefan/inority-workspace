@@ -11,7 +11,6 @@ const REFERENCE_CONTRACT = path.join(ASSETS_DIR, "reference-contract.md");
 const REFERENCE_CONTRACT_OVERVIEW = path.join(ASSETS_DIR, "contract-overview", "README.md");
 const REFERENCE_RCA = path.join(ASSETS_DIR, "reference-rca.md");
 const REFERENCE_REPORT = path.join(ASSETS_DIR, "reference-report.md");
-const REFERENCE_BENCHMARK = path.join(ASSETS_DIR, "reference-benchmark.md");
 const REFERENCE_MODULE_README = path.join(ASSETS_DIR, "folder-readme", "README.md");
 const REFERENCE_PROJECT_README = path.join(ASSETS_DIR, "project-readme", "README.md");
 const REFERENCE_GUIDE = path.join(ASSETS_DIR, "reference-guide.md");
@@ -25,7 +24,6 @@ const TEMPLATE_CASES = [
   ["modes/contract/templates/contract-overview-readme-template.md", "/tmp/contract/README.md"],
   ["modes/readme/templates/project-readme-template.md", "/tmp/project/README.md"],
   ["modes/readme/templates/module-readme-template.md", "/tmp/module/README.md"],
-  ["modes/benchmark/templates/benchmark-template.md", "/tmp/example-benchmark.md"],
   ["modes/report/templates/report-template.md", "/tmp/example-report.md"],
   ["modes/rca/templates/rca-template.md", "/tmp/example-rca.md"],
   ["modes/guide/templates/guide-template.md", "/tmp/E2E-TESTING.md"],
@@ -58,8 +56,6 @@ function fixturePath(name) {
       return REFERENCE_RCA;
     case "research_report":
       return REFERENCE_REPORT;
-    case "benchmark_report":
-      return REFERENCE_BENCHMARK;
     case "readme_doc":
       return REFERENCE_MODULE_README;
     case "project_readme":
@@ -114,48 +110,11 @@ test("reference research report passes validation", () => {
   assert.deepEqual(collectErrors(loadText(REFERENCE_REPORT), { pathValue: REFERENCE_REPORT }), []);
 });
 
-test("reference benchmark passes validation", () => {
-  assert.deepEqual(collectErrors(loadText(REFERENCE_BENCHMARK), { pathValue: REFERENCE_BENCHMARK }), []);
-});
 
-test("benchmark requires one callout and KaTeX formula per statistical metric", () => {
-  const reference = loadText(REFERENCE_BENCHMARK);
-  const withoutMetricHeading = reference.replace("#### 吞吐量", "吞吐量");
-  assert.ok(new Set(collectErrors(withoutMetricHeading).map((item) => item.code)).has("E070"));
 
-  const withoutCallout = reference.replace("> [!NOTE]\n> 回答单位墙钟时间内成功完成的请求数；越高越好，作为主判定指标。\n", "吞吐量定义如下。\n");
-  assert.ok(new Set(collectErrors(withoutCallout).map((item) => item.code)).has("E071"));
 
-  const withoutFormula = reference.replace("```katex\nR_j=\\frac{N_j}{T_j}\n```", "吞吐量等于成功数除以窗口秒数。");
-  assert.ok(new Set(collectErrors(withoutFormula).map((item) => item.code)).has("E072"));
-});
 
-test("benchmark requires a classified callout for every experiment", () => {
-  const mutated = loadText(REFERENCE_BENCHMARK)
-    .replace("> [!TIP]\n> 结论分类：显著正向（+100.0%）。吞吐量达到目标且约束通过。\n", "吞吐量达到目标。\n");
-  const codes = new Set(collectErrors(mutated, { pathValue: REFERENCE_BENCHMARK }).map((item) => item.code));
-  assert.ok(codes.has("E067"));
-});
 
-test("benchmark requires a markdown result table for every experiment", () => {
-  const mutated = loadText(REFERENCE_BENCHMARK)
-    .replace("| 项目 | 结果 |\n| --- | --- |\n| 吞吐量 | 20 req/s |\n| 证据 | `/tmp/run.json` |", "吞吐量为 20 req/s");
-  const codes = new Set(collectErrors(mutated, { pathValue: REFERENCE_BENCHMARK }).map((item) => item.code));
-  assert.ok(codes.has("E068"));
-});
-
-test("benchmark accepts an unrelated experiment callout", () => {
-  const mutated = loadText(REFERENCE_BENCHMARK)
-    .replace("> [!TIP]\n> 结论分类：显著正向（+100.0%）。吞吐量达到目标且约束通过。", "> [!IMPORTANT]\n> 结论分类：不相关（排除）。该实验没有可比较的控制组。");
-  assert.deepEqual(collectErrors(mutated, { pathValue: REFERENCE_BENCHMARK }), []);
-});
-
-test("benchmark completed callout requires a signed relative percentage", () => {
-  const mutated = loadText(REFERENCE_BENCHMARK)
-    .replace("显著正向（+100.0%）", "显著正向");
-  const codes = new Set(collectErrors(mutated, { pathValue: REFERENCE_BENCHMARK }).map((item) => item.code));
-  assert.ok(codes.has("E069"));
-});
 
 test("reference module README passes validation", () => {
   assert.deepEqual(collectErrors(loadText(REFERENCE_MODULE_README), { pathValue: REFERENCE_MODULE_README }), []);
@@ -244,52 +203,6 @@ test("guide reference section rejects a table without separator or plain text ro
   assert.ok(collectErrors(plainRow, { pathValue: REFERENCE_GUIDE }).some((item) => item.code === "E041"));
 });
 
-function benchmarkWithExperiments(groupIds, resultIds) {
-  const requiredSections = ["结论", "目标", "范围", "方法", "实验基线"];
-  const lines = [
-    "# Example Benchmark",
-    "",
-    "> [!NOTE]",
-    "> 当前文档类型：benchmark",
-    "",
-    ...requiredSections.flatMap((title) => {
-      if (title === "目标") return ["## 目标", "", "### 待提升的指标", "", "### 实验约束", ""];
-      if (title === "方法") return ["## 方法", "", "### 实验设计", "", "### 统计方法", ""];
-      return [`## ${title}`, ""];
-    }),
-    "## 实验组",
-    "",
-    "| 实验组 | 状态 |",
-    "| --- | --- |",
-    ...groupIds.map((id) => `| ${id} test | completed |`),
-    "",
-    "## 实验结果",
-    "",
-    "### 结果总表",
-    "",
-    ...resultIds.flatMap((id) => [`### ${id} test`, ""]),
-    "## 排除项", "", "## 未确认项", "", "## 资源回收", "", "## 建议", "",
-    "## 参考资料", "", "- [asset](./asset.json)", "",
-  ];
-  return lines.join("\n");
-}
-
-test("benchmark experiment groups and results map one-to-one in increasing order", () => {
-  const errors = collectErrors(benchmarkWithExperiments(["N1", "N2", "P0", "N2b", "N3"], ["N1", "N2", "P0", "N2b", "N3"]));
-  assert.equal(errors.some((item) => item.code === "E065" || item.code === "E066"), false);
-});
-
-test("benchmark rejects missing or duplicate result cards", () => {
-  const codes = new Set(collectErrors(benchmarkWithExperiments(["N1", "N2"], ["N1", "N1"])).map((item) => item.code));
-  assert.ok(codes.has("E065"));
-});
-
-test("benchmark rejects mismatched order and decreasing experiment IDs", () => {
-  const orderCodes = new Set(collectErrors(benchmarkWithExperiments(["N1", "N2"], ["N2", "N1"])).map((item) => item.code));
-  const decreasingCodes = new Set(collectErrors(benchmarkWithExperiments(["N2", "N1"], ["N2", "N1"])).map((item) => item.code));
-  assert.ok(orderCodes.has("E066"));
-  assert.ok(decreasingCodes.has("E066"));
-});
 
 test("llm spec requires explicit system and user prompt sections", () => {
   const mutated = loadText(REFERENCE_LLM_SPEC)

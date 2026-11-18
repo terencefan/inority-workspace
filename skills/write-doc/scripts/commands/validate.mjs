@@ -668,82 +668,7 @@ function validateProjectReadmeLinks(lines, h2Sections) {
   return errors;
 }
 
-function validateBenchmarkExperimentCallouts(lines, h2Sections) {
-  const errors = [];
-  const section = sectionSlice(h2Sections, "实验结果", lines.length);
-  if (section == null) {
-    return errors;
-  }
-  const [start, end] = section;
-  const experiments = parseNestedSections(lines, start + 1, end, 3)
-    .filter(([, title]) => title !== "结果总表");
-  for (const [headingStart, , headingEnd] of experiments) {
-    const calloutIdx = firstNonEmptyLineIdx(lines, headingStart + 1, headingEnd);
-    const callout = calloutIdx == null ? "" : lines[calloutIdx].trim();
-    const bodyIdx = calloutIdx == null ? null : firstNonEmptyLineIdx(lines, calloutIdx + 1, headingEnd);
-    const body = bodyIdx == null ? "" : lines[bodyIdx].trim();
-    const positive = callout === "> [!TIP]" && /^> 结论分类：显著正向/.test(body);
-    const directional = callout === "> [!NOTE]" && /^> 结论分类：(正向但不显著|中性)/.test(body);
-    const negative = ["> [!WARNING]", "> [!CAUTION]"].includes(callout)
-      && /^> 结论分类：(负向但不显著|显著负向)/.test(body);
-    const excluded = callout === "> [!IMPORTANT]" && /^> 结论分类：不相关（排除）/.test(body);
-    const pending = callout === "> [!IMPORTANT]" && /^> (?:结论分类：)?测量中/.test(body);
-    if (!positive && !directional && !negative && !excluded && !pending) {
-      errors.push(err("E067", lines, calloutIdx ?? headingStart));
-    }
-    if (!pending && !excluded && !/（[+-]\d+(?:\.\d+)?%）/.test(body)) {
-      errors.push(err("E069", lines, bodyIdx ?? headingStart));
-    }
-    let tableStart = null;
-    for (let idx = (bodyIdx ?? headingStart) + 1; idx < headingEnd - 1; idx += 1) {
-      const header = lines[idx].trim();
-      const divider = (lines[idx + 1] ?? "").trim();
-      if (header.startsWith("|") && header.endsWith("|") && /^\|(?:\s*:?-+:?\s*\|)+$/.test(divider)) {
-        tableStart = idx;
-        break;
-      }
-    }
-    if (tableStart == null) {
-      errors.push(err("E068", lines, headingStart));
-    }
-  }
-  return errors;
-}
 
-function validateBenchmarkMetricFormulas(lines, h2Sections) {
-  const errors = [];
-  const methodSection = sectionSlice(h2Sections, "方法", lines.length);
-  if (methodSection == null) {
-    return errors;
-  }
-  const methodSubsections = parseNestedSections(lines, methodSection[0] + 1, methodSection[1], 3);
-  const statisticsSection = methodSubsections.find(([, title]) => title === "统计方法");
-  if (statisticsSection == null) {
-    return errors;
-  }
-
-  const [statisticsStart, , statisticsEnd] = statisticsSection;
-  const metrics = parseNestedSections(lines, statisticsStart + 1, statisticsEnd, 4);
-  if (metrics.length === 0) {
-    errors.push(err("E070", lines, statisticsStart));
-    return errors;
-  }
-
-  for (const [metricStart, , metricEnd] of metrics) {
-    const calloutIdx = firstNonEmptyLineIdx(lines, metricStart + 1, metricEnd);
-    const callout = calloutIdx == null ? "" : lines[calloutIdx].trim();
-    if (!/^> \[!(?:NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]$/.test(callout)) {
-      errors.push(err("E071", lines, calloutIdx ?? metricStart));
-    }
-    const hasFormula = lines
-      .slice(metricStart + 1, metricEnd)
-      .some((line) => /^```(?:katex|math)\s*$/.test(line.trim()));
-    if (!hasFormula) {
-      errors.push(err("E072", lines, metricStart));
-    }
-  }
-  return errors;
-}
 
 function validateReferenceSection(lines, h2Sections) {
   const errors = [];
@@ -854,87 +779,10 @@ function validateComparisonSection(lines, h2Sections) {
   return errors;
 }
 
-function parseExperimentId(value) {
-  const match = value.match(/^([A-Za-z]+)(\d+)([a-z]*)$/);
-  if (!match) {
-    return null;
-  }
-  return { prefix: match[1].toUpperCase(), number: Number(match[2]), suffix: match[3] };
-}
 
-function collectBenchmarkExperimentIds(lines, h2Sections) {
-  const groupsSection = sectionSlice(h2Sections, "实验组", lines.length);
-  const resultsSection = sectionSlice(h2Sections, "实验结果", lines.length);
-  const groupIds = [];
-  const resultIds = [];
 
-  if (groupsSection != null) {
-    for (let idx = groupsSection[0] + 1; idx < groupsSection[1]; idx += 1) {
-      const match = lines[idx].match(/^\|\s*([A-Za-z]+\d+[a-z]*)\b/);
-      if (match && parseExperimentId(match[1])) {
-        groupIds.push({ id: match[1], lineIdx: idx });
-      }
-    }
-  }
 
-  if (resultsSection != null) {
-    for (let idx = resultsSection[0] + 1; idx < resultsSection[1]; idx += 1) {
-      const match = lines[idx].match(/^###\s+([A-Za-z]+\d+[a-z]*)\b/);
-      if (match && parseExperimentId(match[1])) {
-        resultIds.push({ id: match[1], lineIdx: idx });
-      }
-    }
-  }
 
-  return { groupIds, resultIds };
-}
-
-function sameIdMultiset(left, right) {
-  const counts = (items) => {
-    const result = new Map();
-    for (const { id } of items) {
-      result.set(id, (result.get(id) ?? 0) + 1);
-    }
-    return result;
-  };
-  const leftCounts = counts(left);
-  const rightCounts = counts(right);
-  return leftCounts.size === rightCounts.size
-    && [...leftCounts].every(([id, count]) => rightCounts.get(id) === count && count === 1);
-}
-
-function firstNonIncreasingExperiment(items) {
-  const previousByPrefix = new Map();
-  for (const item of items) {
-    const parsed = parseExperimentId(item.id);
-    const previous = previousByPrefix.get(parsed.prefix);
-    if (previous != null) {
-      const increasing = parsed.number > previous.number
-        || (parsed.number === previous.number && parsed.suffix > previous.suffix);
-      if (!increasing) {
-        return item;
-      }
-    }
-    previousByPrefix.set(parsed.prefix, parsed);
-  }
-  return null;
-}
-
-function validateBenchmarkExperimentMapping(lines, h2Sections) {
-  const { groupIds, resultIds } = collectBenchmarkExperimentIds(lines, h2Sections);
-  if (!sameIdMultiset(groupIds, resultIds)) {
-    const lineIdx = groupIds[0]?.lineIdx ?? resultIds[0]?.lineIdx ?? 0;
-    return [err("E065", lines, lineIdx, `实验组: ${groupIds.map(({ id }) => id).join(", ")}；实验结果: ${resultIds.map(({ id }) => id).join(", ")}`)];
-  }
-
-  const sameOrder = groupIds.every(({ id }, index) => resultIds[index]?.id === id);
-  const nonIncreasing = firstNonIncreasingExperiment(groupIds) ?? firstNonIncreasingExperiment(resultIds);
-  if (!sameOrder || nonIncreasing != null) {
-    const lineIdx = nonIncreasing?.lineIdx ?? groupIds[0]?.lineIdx ?? 0;
-    return [err("E066", lines, lineIdx, `实验组: ${groupIds.map(({ id }) => id).join(", ")}；实验结果: ${resultIds.map(({ id }) => id).join(", ")}`)];
-  }
-  return [];
-}
 
 export function collectErrors(text, { pathValue = null } = {}) {
   const normalized = text.replace(/\r\n/g, "\n");
@@ -986,15 +834,6 @@ export function collectErrors(text, { pathValue = null } = {}) {
     }
     if (flags.has("moduleMindmap")) {
       errors.push(...validateModuleMindmap(lines, h2Sections));
-    }
-    if (flags.has("experimentResultMapping")) {
-      errors.push(...validateBenchmarkExperimentMapping(lines, h2Sections));
-    }
-    if (flags.has("benchmarkExperimentCallouts")) {
-      errors.push(...validateBenchmarkExperimentCallouts(lines, h2Sections));
-    }
-    if (flags.has("benchmarkMetricFormulas")) {
-      errors.push(...validateBenchmarkMetricFormulas(lines, h2Sections));
     }
   }
   errors.push(...collectMarkdownDotErrors(normalized, { allowNoBlocks: true }));

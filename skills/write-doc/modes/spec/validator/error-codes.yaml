@@ -9,7 +9,7 @@ E003:
 E004:
   message: "H1 下的第一个非空块必须是 GitHub 风格的 `> [!NOTE]` 类型说明"
 E005:
-  message: "文档类型只能是：产品 spec / 技术 spec / LLM 节点 spec / spec 总纲 / contract / contract 总纲 / RCA / 调研报告 / benchmark / Project README / Module README / 开发指南"
+  message: "文档类型只能是：产品 spec / 技术 spec / LLM 节点 spec / spec 总纲 / contract / contract 总纲 / RCA / 调研报告 / Project README / Module README / 开发指南"
 E006:
   message: "LLM 节点 spec 在“Prompt 设计”下必须显式包含：system prompt / user prompt"
 E007:
