@@ -8,7 +8,7 @@ PromQL, and rendering rules.
 
 - A dashboard JSON must be created, edited, imported, or removed.
 - Grafana is running in Kubernetes and dashboard state should persist in PostgreSQL.
-- File provisioning should not be the long-term source of truth.
+- GitLab CI deploys the versioned dashboard definition.
 - A dashboard needs to be recovered from JSON or from Grafana resource storage.
 
 ## Cluster Contract Discovery
@@ -21,7 +21,7 @@ organization's infrastructure in the skill:
 - Grafana API credential Secret or credential-memory key
 - the explicit kubeconfig or Kubernetes context for the target cluster
 
-Treat PostgreSQL as the durable source of truth for:
+When configured, PostgreSQL persists runtime state for:
 
 - dashboard metadata
 - users
@@ -30,34 +30,13 @@ Treat PostgreSQL as the durable source of truth for:
 
 Do not rely on old `grafana.db` or `emptyDir` data surviving pod restarts.
 
-## Preferred Workflow
+## GitLab CI Workflow
 
-1. Confirm Grafana is using PostgreSQL with `GF_DATABASE_*` env vars.
-2. Discover working Grafana API credentials before import. A credential Secret
-   may contain only the password, while the persisted PostgreSQL username can
-   differ from Grafana defaults.
-3. Prepare or edit a standard Grafana dashboard JSON.
-4. For an existing dashboard, read and preserve its `folderUid` and permission baseline before import.
-5. Import through Grafana's supported API, not by manually patching business repo files.
-6. Verify the folder, permission baseline, rendered panels, and `/api/search` result.
-7. If a cleanup rule exists, delete dashboards by title or UID from Grafana's supported API or from PostgreSQL only when necessary.
-
-Prefer the bundled import script for normal imports.
-
-## Remote Dashboard Import Rules
-
-When the target exposes a supported external Grafana endpoint:
-
-- Resolve the canonical endpoint, namespace, credential source, and explicit
-  kubeconfig from project rules or credential memory.
-- Import and update dashboards through the external Grafana API:
-  - `POST ${GRAFANA_URL}/api/dashboards/db`
-  - `GET ${GRAFANA_URL}/api/dashboards/uid/<uid>`
-  - `GET ${GRAFANA_URL}/api/search?query=<term>`
-- Do not use a Pod-internal path, `kubectl exec`, or port-forward as the normal dashboard import path when the external endpoint is available.
-- Do not use the default Kubernetes context as evidence for remote-cluster work.
-  Pass the discovered kubeconfig or context explicitly.
-- If a dashboard is meant to be visible without login, verify anonymous access separately with unauthenticated external requests to both the dashboard API and `/api/search`.
+Find the owning GitLab project, dashboard definition, folder mapping, and
+deployment job by UID. Preserve UID, folder, and permissions in the versioned
+definition. Deploy through the project's CI provisioning or supported API
+integration. Compare live metadata with the deployed commit. For public
+dashboards, verify anonymous access to both the UID and search endpoints.
 
 ## Preserve Folder and Permissions
 
@@ -93,7 +72,7 @@ folder is recovery of the existing inheritance relationship, not an
 authorization to redesign permissions.
 
 An API response with `status=success` is insufficient when `folderUid` in the
-response is empty unexpectedly. Stop and restore the recorded folder before
+response is empty unexpectedly. Restore the recorded folder through GitLab CI before
 claiming success.
 
 ## Dashboard Authoring Rules
@@ -146,63 +125,42 @@ Before declaring a dashboard done, verify:
 - anonymous viewer access works when required
 - `/api/search` can find the dashboard
 
-## Auth Discovery
+## Compact Layout and Overview Hierarchy
 
-Prefer this sequence before importing:
+Use these workspace defaults for Grafana operational dashboards unless the user
+specifies another layout:
 
-```bash
-kubectl get pod -n <grafana-namespace> -l <grafana-label-selector>
-kubectl get secret -n <grafana-namespace> <grafana-credential-secret>
-kubectl exec -n <grafana-namespace> deploy/<grafana-deployment> -- \
-  curl -sS -u <candidate-user>:<password> <grafana-api-base>/api/user
-```
-
-Notes:
-
-- Do not assume the username is `admin`.
-- If a default username returns `Unauthorized`, discover the persisted
-  administrator identity from the owning configuration instead of guessing.
-- If `POST /api/dashboards/db` returns `Access denied`, confirm the same credentials succeed against `/api/user` and that `isGrafanaAdmin` is true.
-
-## Standard Import
-
-```bash
-bash ~/.codex/skills/create-dashboard/scripts/grafana/import-dashboard-via-api.sh \
-  --namespace <grafana-namespace> \
-  --pod <grafana-pod> \
-  --username <verified-user> \
-  --password-stdin \
-  --json /abs/path/dashboard.json \
-  --folder-uid <recorded-existing-folder-uid>
-```
-
-Pipe the password from the approved Secret reader into stdin. Do not place it
-in the shell history or process arguments.
-
-The script:
-
-- copies the JSON payload into the running Grafana pod
-- refuses imports with unspecified placement; use `--allow-general` only for an
-  intentionally verified General-folder target
-- wraps it with the dashboard, `overwrite: true`, and the requested `folderUid`
-- imports it through `POST /api/dashboards/db`
+- Prefer four standard panels per row on Grafana's 24-column grid (`w: 6`).
+  Treat layout as information design: group related metrics, align heights,
+  shorten titles, and keep units, legends, and semantic colors consistent.
+- Fill each content row across all 24 columns. Reorder related panels first;
+  for a remaining three, two, or one panels, use widths `8+8+8`, `12+12`, or
+  `24`. Never fill space with duplicate metrics, invented data, or empty panels.
+- Respect deliberate asymmetric layouts. A confirmed inference-service overview
+  pattern is first row throughput / TTFT / TPOT / concurrency (`6+6+6+6`),
+  followed by cache / per-GPU power heatmap (`6+18`). This is a reusable example,
+  not a requirement for unrelated dashboards.
+- GPU power is a core service-overview metric for GPU inference services.
+  Put its per-device heatmap near throughput and latency rather than burying it
+  only in resource diagnostics. Preserve device attribution and watt units.
+  Missing devices/samples remain missing, not zero; expose incomplete coverage
+  and suppress complete-fleet power summaries when coverage is incomplete.
+- Give heatmaps enough width and height to read device labels and time bins.
+  Place explanatory text in short full-width rows or panel descriptions, not
+  as filler beside unrelated charts.
+- Compute placement row by row. All panels in a row share a top edge and height;
+  the next row starts at the previous row's maximum bottom edge. Handle expanded
+  and collapsed Grafana rows explicitly so mixed panel heights cannot overlap.
+- Before publishing, validate row widths total 24 and panels do not overlap.
+  Render at 1440px and 1920px desktop widths, expand diagnostic sections, and
+  inspect titles, legends, device labels, empty states, and incomplete-device
+  states. Metadata validation alone does not establish readable layout.
 
 ## Verification
 
-Use one or more of:
-
-```bash
-kubectl exec -n <grafana-namespace> deploy/<grafana-deployment> -- \
-  curl -sS -u <verified-user>:<verified-pass> <grafana-api-base>/api/search
-```
-
-```bash
-kubectl exec -n <grafana-namespace> <postgres-pod> -- \
-  env PGPASSWORD=<pass> psql -U <user> -d <database> \
-  -c "select uid, title, slug from dashboard order by id desc limit 20;"
-```
-
-If `/api/search` is empty after a manual PostgreSQL change, prefer re-importing through the Grafana API instead of hand-writing unified resource rows.
+Use the canonical Grafana endpoint for read-only UID, folder, permission, and
+search checks. Verify the dashboard renders in the intended browser session.
+Use an explicit kubeconfig or context for cluster inspection.
 
 For panel-level verification, do not stop at "dashboard imported successfully". Also verify the actual datasource behavior:
 
@@ -222,20 +180,9 @@ Use this when a panel is blank but other dashboards still have data. It helps se
 
 ## Cleanup Rules
 
-If the user wants dashboards removed by naming convention, first list them:
-
-```bash
-curl -sS -u <verified-user>:<verified-pass> \
-  "<grafana-api-base>/api/search?query=<title-prefix>"
-```
-
-When dashboards were created through the supported API, prefer deleting them through Grafana UI or API. Use direct PostgreSQL deletes only when the dashboard exists only in unified resource tables or the user explicitly wants low-level cleanup.
-
-## Current Guidance
-
-- Do not store business dashboard JSON in application repos by default.
-- Prefer importing dashboards into Grafana so PostgreSQL persists them.
-- Keep cluster-specific operational notes in docs, not in business service code.
+Identify the dashboard by UID using read-only search. Remove its versioned
+definition and run the owning pipeline's deletion mechanism. After deployment,
+verify absence from the live API and search.
 
 ## Failure Modes
 
@@ -285,6 +232,48 @@ If success rate is modeled as `1 - error_rate`, a naive query like:
 
 can disappear entirely when the error side has no series. In that case, join a zero-valued base derived from the total series so callers with no errors still render as `1`.
 
+### Rendering a dashboard behind self-signed TLS + SSO-only login
+
+`--screenshot` alone fails on two walls in this cluster, and both look like
+"the dashboard is broken" when you read the PNG:
+
+1. The Grafana endpoint may serve a fallback certificate on some paths, so headless
+   Chrome stops at `ERR_CERT_AUTHORITY_INVALID` and screenshots the interstitial.
+   Pass `--ignore-certificate-errors`.
+2. `/login` returns `400 auth.client.notConfigured` because form login is
+   disabled (Keycloak-only). There is no session cookie to inject. Basic auth
+   still works on the API, so inject it on **every** request through CDP:
+   `Network.setExtraHTTPHeaders {"Authorization": "Basic <b64>"}`.
+
+Also: `--header=` is not a Chrome flag and is silently ignored; and
+`captureBeyondViewport: true` on a 12k-pixel-tall dashboard yields lazily
+unrendered panels (a blank page). Capture the viewport, navigate with
+`from=now-30m`, and set `deviceScaleFactor` for legible text.
+
+Assert on DOM text, not on the image: pull the panel titles and values with
+`Runtime.evaluate` and check that the expected series names appear and that
+switching a dashboard variable actually changes the numbers. A screenshot only
+proves something was painted.
+
+### Toggling one stat tile between two query variants
+
+Grafana stat panels have no per-panel expression switch. A custom dashboard
+variable (`query: "15m 平滑 : 1,实时 : 0"`, value 1/0) plus one target with two
+mutually-exclusive guarded branches works and keeps a single rendered row:
+
+```promql
+(<smoothed expr>) and on() (vector($smooth) >  vector(0))
+or
+(<realtime expr>) and on() (vector($smooth) <= vector(0))
+```
+
+Do **not** add a second target for the realtime variant — a stat panel renders
+one row per series, so the tile shows both the value and a `—`. Derive the
+realtime branch mechanically from the smoothed one (drop the
+`avg_over_time(...[15m:15s])` wrapper, swap `[15m]` → `[1m]`) rather than
+hand-writing a second expression, and verify both states against the live
+datasource before shipping.
+
 ### For stat cards, match query mode to the intended visual
 
 There are now two supported `Stat` patterns:
@@ -331,3 +320,64 @@ For histogram-based P95 panels, `NaN` usually means that caller had insufficient
 - broken label filters
 
 Use direct datasource queries before changing the dashboard.
+
+## Collapsed rows: children go inside `row.panels`, but nested rows do not work
+
+A collapsed row keeps its children in `row.panels` (not at the top level), and the
+row itself stays `h: 1`. That part behaves as documented.
+
+A row placed *inside* `row.panels` does **not** become a nested collapsible
+section. Verified on Grafana 12.3 against a live dashboard:
+
+- the nested row renders as a plain panel header (`div.*-panel-header` >
+  `div.*-panel-title` > `h2`), roughly 140px wide
+- clicking it changes neither `document.body.scrollHeight` nor the panel count
+- every panel under it is unreachable — they never appear in the DOM at all
+
+So a dashboard that looks correct in JSON can silently hide an entire subsection
+in the browser. Keep row nesting flat: put the panels directly in the parent
+row's `panels` array and disambiguate them with a title prefix (e.g.
+`RDMA · 各 rail 接收 / 发送速率`). The gain from a sub-heading is far smaller than
+the cost of the panels disappearing.
+
+Encode the rule as a validator assertion so it cannot regress:
+
+```python
+for row in panels:
+    for child in row.get('panels') or []:
+        if child.get('type') == 'row':
+            raise ValueError(f'row {child["id"]} nested inside row {row["id"]}')
+```
+
+## Verifying collapsed sections needs scrolling, not just a screenshot
+
+Panels inside an expanded collapsed row are lazily rendered. A probe that only
+counts `[data-testid^="data-testid Panel "]` right after clicking the row will
+under-report, and a screenshot of the first viewport will not show them at all.
+
+After clicking the row, scroll through the whole page in steps and re-probe:
+
+```js
+for (let i = 1; i <= 14; i++) {
+  window.scrollTo(0, document.body.scrollHeight * i / 14);
+  await new Promise(r => setTimeout(r, 2500));
+}
+```
+
+Only then compare panel counts and titles. A "missing panel" verdict without this
+scroll pass is unreliable in both directions — it can hide a real nesting bug or
+invent one.
+
+## Audit which panels a branch actually changed
+
+Before attributing a suspicious panel to your change, diff panel JSON with
+`gridPos` removed:
+
+```python
+a.pop('gridPos'); b.pop('gridPos')
+if a != b: report(pid, sorted({k for k in a if a[k] != b.get(k)}))
+```
+
+Layout-only refactors should show nothing but `gridPos`; anything else is a real
+content change and needs its own justification. This is also how to prove a
+pre-existing oddity (an axis that already ran to 10000%) is not your regression.

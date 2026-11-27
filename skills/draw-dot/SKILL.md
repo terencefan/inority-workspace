@@ -1,11 +1,11 @@
 ---
 name: draw-dot
-description: Generate or refine Graphviz DOT diagrams for architecture overviews, flows, state machines, dependency maps, current-vs-target comparisons, and Markdown-embedded `dot` / `graphviz` blocks. Use when the user asks to "画 dot 图", "画 graphviz", "补一张流程图", "补架构图", "补依赖图", "补脑图", or needs a clean renderable DOT snippet inside specs, runbooks, or READMEs.
+description: Generate or refine Graphviz DOT diagrams for architecture overviews, flows, state machines, dependency maps, current-vs-target comparisons, and Markdown-embedded `dot` / `graphviz` blocks. Use when the user asks to "画 dot 图", "画 graphviz", "补一张流程图", "补架构图", "补依赖图", "补脑图", or needs a clean renderable DOT snippet inside specs, runbooks, or READMEs. Scope rule (user, 2026-10-22): in-TUI conversational answers default to ASCII character diagrams — reach for this skill only when the diagram's deliverable is a Markdown document.
 ---
 
 # Draw Dot
 
-Use this skill when the deliverable is a Graphviz DOT diagram, either standalone or embedded in Markdown.
+Use this skill when the deliverable is a Graphviz DOT diagram, either standalone or embedded in Markdown. In-session TUI answers default to ASCII diagrams; this skill is for diagrams that will live in .md documents (specs, runbooks, READMEs, reports).
 
 This skill is the style authority for DOT snippets used by `runbook`, `write-doc`, and adjacent Markdown-document skills. Those skills may define what a diagram must express, but DOT layout, node styling, color usage, and dark-mode behavior should converge here.
 

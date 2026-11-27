@@ -12,7 +12,8 @@ one backend reference for implementation details.
 
 - Read [references/grafana.md](references/grafana.md) for Grafana dashboard JSON,
   Prometheus-compatible datasources, PromQL, folders, API imports, panels, and
-  Grafana rendering.
+  Grafana rendering, including the four-column, full-width-row layout defaults
+  and GPU power placement in service overviews.
 - Read [references/superset.md](references/superset.md) for Superset databases,
   datasets, calculated columns, charts, QueryContext, native filters, dashboard
   layout, and Superset rendering.
@@ -35,13 +36,20 @@ one backend reference for implementation details.
 5. Build the smallest layout that answers the user's questions. Prefer clear
    dimensions, explicit units, stable filters, bounded high-cardinality lists,
    and consistent visual semantics.
-6. Mutate through the backend's supported API or import path. Use an authorized
-   application context only when the supported API cannot be used and the
-   backend reference explicitly permits it.
-7. Validate data queries, persisted metadata, access controls, and browser
-   rendering as separate gates.
-8. Update the nearest owning automation or configuration after a live change.
-   Do not leave production state reproducible only from chat history or `/tmp`.
+6. Locate the owning GitLab repository, versioned definitions, and deployment
+   job. Edit the definitions and follow the repository's merge request and
+   deployment process. Establish an owning pipeline first if one is missing.
+7. Verify that the GitLab CI deployment job succeeded for the intended commit
+   and environment. Then verify live data, metadata, access, and rendering.
+
+## GitLab CI Deployment
+
+All live Grafana and Superset changes must go through the owning GitLab CI
+pipeline, including creation, imports, updates, permission changes, removal,
+drift repair, and rollback. Production API writes, provisioning, imports, and
+application-shell mutations run only from the owning deployment job. Use the
+live UI and API for inspection and verification. If CI has overwritten a manual
+edit, reconcile the desired change in Git and deploy it through the pipeline.
 
 ## Redlines
 
@@ -72,7 +80,7 @@ A dashboard is complete only when all applicable checks pass:
 - persisted layout and plugin metadata satisfy the live backend version
 - a browser rendering smoke test shows the full dashboard and required visuals
 - the canonical URL resolves through the intended SSO or anonymous path
-- live state has a durable owning artifact or automation path
+- the owning GitLab CI deployment succeeded and live state matches the deployed commit
 
 Do not replace browser rendering with metadata assertions. The two gates catch
 different failures.

@@ -1,7 +1,17 @@
 ---
 name: supervisor
-description: Duty-mode switch (starts only when the user explicitly invokes /supervisor) — mounts the "oneone wake-up" cron (every 15 minutes at :07/:22/:37/:52) and immediately runs one /oneone status card. Does not auto-run on SessionStart.
+description: Duty-mode switch — starts only on /supervisor (mounts the "oneone wake-up" cron every 15 minutes at :07/:22/:37/:52 and immediately runs one /oneone status card); stops on `/supervisor stop` (deletes the wake-up cron, confirms, leaves in-flight subtasks running). Does not auto-run on SessionStart.
 ---
+
+## If invoked with `stop` (args contain "stop")
+
+Supervisor OFF path (user directive, 2026-10-24):
+
+1. Run CronList, then CronDelete every "oneone wake-up" / supervisor cron job found (by id). Do not touch unrelated crons.
+2. Do NOT run a /oneone status card. Confirm the stop in one or two lines.
+3. In-flight background subtasks are NOT cancelled — they keep running and report back as usual; mention this in the confirmation if any exist.
+
+## Otherwise (default: start / keep-alive)
 
 Run two steps:
 
