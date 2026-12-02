@@ -96,7 +96,9 @@ Use Grafana field units for display semantics instead of baking units into panel
   - In Grafana terms this means `type: stat` with `options.graphMode: area`.
   - The query should support trend rendering:
     - Prefer a range query with the panel reducer showing the latest value.
-    - If the latest value is unstable or a range expression becomes awkward, use a two-query pattern: one range query for the sparkline and one instant query for the displayed aggregate.
+    - Keep the displayed value and trend on the same semantic series. If a
+      range expression is awkward, fix its window or timestamp semantics;
+      do not add a second visible instant series for the same metric.
   - Keep pressure / usage / throughput / rate cards visually consistent within the same row. Do not mix some cards with sparklines and some without unless the difference is intentional.
   - A reference row's grouping can be reused without copying its plain-stat
     presentation: every metric cell still needs its own real trend. Setting
@@ -301,13 +303,16 @@ There are now two supported `Stat` patterns:
 
 Guidance:
 
-- For `stat + sparkline`, use a range query or a range + instant two-query pattern so the panel can show both the latest value and a trend.
+- For `stat + sparkline`, use a range query with multiple samples so the panel
+  shows the latest value and the matching trend. If the latest sample is
+  explicitly missing, prefer `last` over `lastNotNull` when the latter would
+  silently display a stale successful value.
 - For plain `stat`, prefer:
   - `instant: true`
   - `range: false`
-- If a range query makes the panel go blank or unstable, first test whether the expression is better split into:
-  - one range query for the sparkline
-  - one instant query for the displayed value
+- If a range query goes blank, inspect the actual series and latest sample.
+  Setting `graphMode: area` cannot turn an instant or one-row result into a
+  trend; a second instant target can also create an unwanted extra stat cell.
 
 Do not keep a plain stat card only because it is easier to query. The default visual for user-facing stats is still `stat + sparkline`.
 
