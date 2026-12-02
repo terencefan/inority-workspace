@@ -87,6 +87,10 @@ Use Grafana field units for display semantics instead of baking units into panel
   - Do not replace missing dynamic data with a guessed constant. Render `N/A`, omit the candidate panel, or add an explicit data-availability explanation.
   - Every fallback branch must preserve the primary metric's semantics. For example, do not use the existence of replica telemetry as a fallback for replica health.
 - Stat panels:
+  - Operational overview rows should be compact groups of related live metrics,
+    not oversized single-number posters. A useful starting point is four
+    groups across the row, height 4–5, title size 13 and value size 24–29.
+    Keep each value's label, unit, and sparkline readable at 1440px.
   - Default to `stat + sparkline` for user-facing stat cards.
   - Treat plain `stat` without a trend as the exception; only use it when the user explicitly asks for a static card or when a trend would be misleading.
   - In Grafana terms this means `type: stat` with `options.graphMode: area`.
@@ -94,6 +98,20 @@ Use Grafana field units for display semantics instead of baking units into panel
     - Prefer a range query with the panel reducer showing the latest value.
     - If the latest value is unstable or a range expression becomes awkward, use a two-query pattern: one range query for the sparkline and one instant query for the displayed aggregate.
   - Keep pressure / usage / throughput / rate cards visually consistent within the same row. Do not mix some cards with sparklines and some without unless the difference is intentional.
+  - A reference row's grouping can be reused without copying its plain-stat
+    presentation: every metric cell still needs its own real trend. Setting
+    `graphMode: area` on an instant query or a one-row SQL aggregate does not
+    create a sparkline. Use range data with multiple timestamped samples.
+  - Label the live aggregation window explicitly. For example, a rolling 1h
+    success rate is recomputed over the preceding hour at every plotted time;
+    it is not a selected-range total paired with an unrelated 5m rate curve.
+    Do not generalize a page-specific 1h window to every dashboard.
+  - Grouped stats may mix units only with per-field unit/display-name overrides.
+    Do not accidentally render an instant value and its range companion as
+    two separate metric cells. Verify the final cell count in the browser.
+  - Do not manufacture historical waiting/building states from today's status.
+    Reconstruct only states supported by lifecycle timestamps, or collect
+    snapshots before adding their history. Missing history stays missing.
 - Capacity / storage values:
   - Keep PromQL in raw bytes metrics such as `sum(ceph_cluster_total_bytes)`.
   - Set `fieldConfig.defaults.unit` to `decbytes`.
