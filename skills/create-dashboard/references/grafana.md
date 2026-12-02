@@ -404,3 +404,8 @@ if a != b: report(pid, sorted({k for k in a if a[k] != b.get(k)}))
 Layout-only refactors should show nothing but `gridPos`; anything else is a real
 content change and needs its own justification. This is also how to prove a
 pre-existing oddity (an axis that already ran to 10000%) is not your regression.
+
+## Percentile placement and colors
+
+- When P50 and P95 appear together, keep P50 on the left and P95 on the right, including overview stat values and chart legends. Order queries and SQL fields P50 then P95; never sort these fields by their current values.
+- Pin P50 to green and P95 to yellow with explicit field color overrides. Do not rely on palette position, which changes when a series is missing. Preserve each stat value’s sparkline.
