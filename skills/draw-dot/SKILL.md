@@ -1,109 +1,51 @@
 ---
 name: draw-dot
-description: Generate or refine Graphviz DOT diagrams for architecture overviews, flows, state machines, dependency maps, current-vs-target comparisons, and Markdown-embedded `dot` / `graphviz` blocks. Use when the user asks to "画 dot 图", "画 graphviz", "补一张流程图", "补架构图", "补依赖图", "补脑图", or needs a clean renderable DOT snippet inside specs, runbooks, or READMEs. Scope rule (user, 2026-10-22): in-TUI conversational answers default to ASCII character diagrams — reach for this skill only when the diagram's deliverable is a Markdown document.
+description: Graphviz DOT 图的样式权威与验收门槛，用于 Markdown 文档内嵌的架构图、流程图、状态机、依赖图、current-vs-target 对比与脑图。用户要求“画 dot 图”“画 graphviz”“补一张流程图/架构图/依赖图/脑图”，或需要在 spec、runbook、README 里放可渲染 DOT 片段时使用。Scope rule（user, 2026-10-22）：TUI 会话内默认用 ASCII 字符图，只有交付物是 Markdown 文档时才用本 skill。
 ---
 
 # Draw Dot
 
-Use this skill when the deliverable is a Graphviz DOT diagram, either standalone or embedded in Markdown. In-session TUI answers default to ASCII diagrams; this skill is for diagrams that will live in .md documents (specs, runbooks, READMEs, reports).
+本 skill 是 Markdown 内嵌 DOT 图的样式权威与验收门槛。它规定“怎样的 DOT 图算合格”，不规定渲染流程；模式与配色从 references 按需加载。
 
-This skill is the style authority for DOT snippets used by `runbook`, `write-doc`, and adjacent Markdown-document skills. Those skills may define what a diagram must express, but DOT layout, node styling, color usage, and dark-mode behavior should converge here.
+## 边界
 
-## Output Contract
+- **适用范围**：交付物是 Markdown 文档里的 fenced `dot` / `graphviz` 块，或独立 `.dot` / `.gv` 文件。
+- **不适用**：TUI 会话内的即时解释图默认用 ASCII 字符图。
+- **内容归调用方**：图必须表达什么，由 `write-doc`、`runbook` 等调用方决定。
+- **样式归本 skill**：DOT 布局、节点样式、配色、cluster、dark-mode 适配统一以本文件与 `references/` 为准。
 
-- Default to a fenced `dot` block unless the user explicitly asks for raw DOT only.
-- Keep the surrounding prose short.
-- If the user asks to modify an existing DOT diagram, preserve its semantic structure unless the requested change requires a reshape.
+修改既有图时保留其语义结构，除非用户要求改变语义。
 
-## Working Rules
+## 交付契约
 
-1. Classify the diagram first:
-   - architecture overview
-   - request / data flow
-   - state machine
-   - dependency map
-   - current vs target comparison
-   - mindmap / decision tree
-2. Load only the relevant reference file from `references/`.
-3. Prefer the smallest diagram that answers the question. Do not overdraw.
-4. Use stable ASCII node ids and put Chinese or long text in `label`.
-5. Quote labels consistently.
-6. Keep one portable font family across the whole diagram.
-   - A diagram containing CJK text must explicitly set `fontname="sans-serif"` on `graph`, `node`, and `edge`; never leave Graphviz to emit its `Times,serif` default. The generic family lets each Markdown browser select its installed Chinese sans-serif font instead of depending on a render-host-only family.
-   - When a Markdown preview may use Viz.js instead of native Graphviz, give box nodes a safe explicit minimum `width` (normally at least `1.8`) and widen long CJK labels individually. Do not use SVG `lengthAdjust="spacingAndGlyphs"` to force-fit CJK text because it distorts square glyphs.
-   - When pixel-identical output is required, discover the publishing environment's fonts with `fc-list :lang=zh family` (or the platform equivalent), render there, and embed the selected font in the final SVG or publish a PNG.
-   - Do not put a render-host-only concrete font name in portable Markdown DOT.
-   - embedded Markdown diagrams should not rely on renderer defaults for node contrast; give nodes explicit `style`, `fillcolor`, `color`, and `fontcolor`
-   - default to `style="rounded,filled"` for box-like nodes unless another shape semantic is more important
-   - when the rendering context is unknown, prefer cross-theme fills with explicit borders so nodes stay readable on both light and dark canvases
-   - if the diagram is intended for dark mode with transparent background, edge-label text must use a light font color so labels stay readable on dark canvases
-   - for dark-mode or TOC-style renders, default both line color and text color toward light tones instead of dark grays
-7. Use color deliberately:
-   - nodes should usually have explicit fills rather than unstyled transparent boxes
-   - keep the palette small and semantic; a good default is 3-4 fill colors for distinct roles, not one color per node
-   - use fill color for role grouping, not decoration
-   - keep node text readable against the chosen fill; do not pair light text with light fills or dark text with dark fills
-   - cluster borders and labels should be styled explicitly when the graph uses transparent background
-8. Choose direction deliberately:
-   - `rankdir=TB` for hierarchies, steps, trees
-   - `rankdir=LR` for pipelines, data paths, layered architecture
-9. Use `subgraph cluster_*` only when grouping materially improves readability.
-10. Avoid decorative noise:
-   - too many colors
-   - mixed shape semantics
-   - crossing edges that can be removed by regrouping
-11. Do not emit placeholder nodes like `模块A/模块B/...` unless the user asked for a skeleton.
-12. If the target rendering context is dark mode and the background is transparent, treat contrast as mandatory for the whole graph, not only the edges:
-   - prefer a light edge font color such as `fontcolor="#e5e7eb"`
-   - when needed, also use a light stroke color such as `color="#cbd5e1"` so the line and its label remain visually coherent
-   - apply the same preference to TOC-style connectors, guide lines, and cluster labels: keep both strokes and text light by default
-   - if nodes are unfilled in that context, they must switch to a dark fill + light text or a light fill + explicit border that still stands off from the page background
-   - do not leave cluster labels, edge labels, or guide text at renderer-default black on a transparent dark canvas
+- 默认输出 fenced `dot` 块；用户明确要 raw DOT 时才只给 DOT。
+- 周围说明文字保持简短。
+- 图必须能通过实际渲染，而不是只通过语法检查。
 
-## Diagram Style
+## 验收门槛
 
-- Architecture:
-  - use grouped clusters for layers or domains
-  - show north-south path and east-west partitioning when both matter
-- Flow:
-  - keep one primary direction
-  - branches should represent real decision points, not every implementation detail
-- State machine:
-  - verbs on edges, states on nodes
-- Dependency map:
-  - keep edges directional
-  - separate runtime dependencies from control dependencies if they differ
-- Current vs target:
-  - place them side by side
-  - use matching node names where comparison matters
-- Mindmap:
-  - root -> category -> leaf, usually 2-3 levels
+### 机器可判定（全部必须通过）
 
-## Validation
+- **D1 渲染**：`dotctl validate-markdown <path>`（Markdown）或 `dotctl validate-dot <path>`（raw）退出 0。它会对每个 DOT 块执行 `dot -Tsvg` render smoke。
+- **D2 规则码**：当前模式下适用的 D 码（D010–D091）全部为 0。核心项：
+  - Markdown 内嵌图显式 `bgcolor="transparent"`
+  - node 默认属性含 `filled`，box 类含 `rounded`
+  - node 与 edge 显式设置 `color`、`fontcolor`、`fillcolor`
+  - 透明背景下的 cluster 显式设置 `color` 与 `fontcolor`
+- **D3 CJK 字体**：含中日韩文字的图在 `graph`、`node`、`edge` 三处统一 `fontname="sans-serif"`。渲染后的 SVG 不得出现 `font-family="Times,serif"` 或其他非预期回退。
+- **D4 字形保真**：box node 给安全最小宽度（通常 ≥ `1.8`），长 CJK 标签逐节点加宽。禁止用 `lengthAdjust="spacingAndGlyphs"` 压缩汉字。
+- **D5 环境**：`dot -V` 可用。Graphviz 缺失是验收失败，不是 warning。不得在未渲染时宣称完成。
 
-- Graphviz render smoke check is mandatory for every new or modified diagram; syntax-only validation is not sufficient.
-- For diagrams containing CJK text, inspect the rendered SVG and reject `font-family="Times,serif"` or any other unintended fallback.
-- Before validation, run `dot -V`. If `dot` is unavailable, install the Graphviz package with the
-  operating system package manager (for example `apt-get install graphviz`, `dnf install graphviz`,
-  or `brew install graphviz`), then rerun validation. Request the required installation approval
-  when the environment requires it.
-- Do not claim a diagram is complete when Graphviz is missing or rendering was skipped.
-- Before finalizing, do a quick syntax pass mentally:
-  - balanced braces
-  - semicolons or newline-separated statements are coherent
-  - every referenced node id is defined or intentionally implicit
-- For Markdown-embedded diagrams, also do a visual pass mentally:
-  - node fill, border, and text all have explicit contrast
-  - edge labels are readable against the likely page background
-  - cluster labels do not fall back to unreadable default black on transparent dark canvases
-- When the workspace needs an executable check, use `scripts/dotctl`:
-  - `dotctl validate <file>`: auto-detect Markdown vs raw DOT
-  - `dotctl validate-markdown <file>`: extract fenced `dot` / `graphviz` blocks and validate them
-  - `dotctl validate-dot <file>`: validate a raw `.dot` / `.gv` file
-- `dotctl` must return success only after every extracted DOT block passes `dot -Tsvg` rendering.
-  Missing Graphviz is a validation error, not a warning.
+### 人工判定
 
-## References
+- **J1 一图一问**：一张图只回答一个具体问题。节点与边不超过回答该问题所需。
+- **J2 方向**：`rankdir` 与内容一致。层级、步骤、树用 `TB`；请求路径、分层系统、current-vs-target 用 `LR`。
+- **J3 方向性**：依赖与调用边保持方向；运行时依赖与控制依赖不同时分开表达。
+- **J4 语义形状**：一种形状语义贯穿全图。服务 / 系统 / 模块用 box，状态 / 事件用 ellipse，判断用 diamond。
+- **J5 配色克制**：3–4 个按角色分组的填充色，不是一节点一色。颜色表达角色，不做装饰。
+- **J6 对比度**：节点填充、边框、文字三者显式且可读。light fill 配深色文字，dark fill 配浅色文字，不依赖渲染器默认。
+- **J7 无占位**：不输出 `模块A / 模块B` 之类占位节点，除非用户要骨架。
+- **J8 分组有效**：只在边界、层级、部署单元或对比确实更清楚时使用 `subgraph cluster_*`。
+- **J9 可读性**：标签简短，一节点一概念。标签过长时拆成多个节点，不把节点写成段落。
 
-- For reusable graph patterns, read [references/patterns.md](references/patterns.md).
-- For layout and styling conventions, read [references/style-guide.md](references/style-guide.md).
+模式的起点在 [references/patterns.md](references/patterns.md)，配色与布局细节在 [references/style-guide.md](references/style-guide.md)，错误码在 [references/validator-error-codes.yaml](references/validator-error-codes.yaml)。

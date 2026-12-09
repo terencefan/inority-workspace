@@ -1,5 +1,7 @@
 # Validators
 
+发布协议与命令的当前口径见 `../references/publish.md`，本地 authority 与漂移校验见 `../references/authority.md`。
+
 - `validate_headings_callout.py <authority.xml>`
   - 校验每个 `title` / `h1-h6` 后面的下一个块是否是 `callout`
   - 若失败，发布前必须先补齐缺失的 `callout`

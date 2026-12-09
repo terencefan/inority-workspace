@@ -5,6 +5,7 @@
 - Prefer `digraph` unless the relationship is truly undirected.
 - Use ASCII ids such as `api_gateway`, `worker_pool`, `target_db`.
 - Put human-readable text in `label`.
+- Quote labels consistently.
 - Use one font family for graph labels, nodes, and edges.
 - For portable Markdown containing CJK, explicitly set `fontname="sans-serif"` on `graph`, `node`, and `edge`. This prevents `Times,serif` while allowing each browser to select its native Chinese sans-serif font.
 - For Viz.js-compatible Markdown, use a box-node minimum such as `width=1.8`; widen longer CJK labels per node. CJK text must keep its natural glyph aspect ratio and must not be force-fitted with `lengthAdjust="spacingAndGlyphs"`.
@@ -131,6 +132,17 @@ Keep one primary semantic mapping per diagram.
 - Prefer short labels.
 - Keep one node focused on one concept.
 - If a label gets too long, split the concept into multiple nodes instead of turning the node into a paragraph.
+
+## Diagram-Type Conventions
+
+- **Architecture**: grouped clusters for layers or domains; show the north-south path and east-west partitioning when both matter.
+- **Flow**: one primary direction; branches represent real decision points, not every implementation detail.
+- **State machine**: verbs on edges, states on nodes.
+- **Dependency map**: keep edges directional; separate runtime dependencies from control dependencies when they differ.
+- **Current vs target**: place them side by side; use matching node names where comparison matters.
+- **Mindmap**: root -> category -> leaf, usually 2-3 levels.
+
+Avoid decorative noise: too many colors, mixed shape semantics, and crossing edges that regrouping could remove.
 
 ## Final Check
 
